@@ -1,0 +1,42 @@
+# Local development services. The Next.js app itself runs on the host with `npm run dev`.
+#   docker compose up -d
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: agency
+      POSTGRES_PASSWORD: agency_dev_password
+      POSTGRES_DB: agency
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agency"]
+      interval: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Europe/Istanbul
+      # Read by the draft workflow to authenticate calls in both directions (SRS 6.4).
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-change-me-dev-secret}
+      # Lets workflow expressions read the variable above via $env.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI: http://localhost:8025
+
+volumes:
+  db-data:
+  n8n-data:

@@ -1,0 +1,6 @@
+# Keep LF line endings on every OS (the team works on Windows and macOS/Linux).
+* text=auto eol=lf
+*.ttf binary
+*.pdf binary
+*.png binary
+*.ico binary
