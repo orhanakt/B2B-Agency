@@ -1,0 +1,26 @@
+# Caddy obtains and renews Let's Encrypt certificates for both domains automatically.
+{$APP_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+	}
+	# FR-8: up to five 10 MB reference files per brief save.
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy app:3000
+}
+
+{$N8N_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy n8n:5678
+}

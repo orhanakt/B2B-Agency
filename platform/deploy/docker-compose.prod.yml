@@ -1,0 +1,95 @@
+# Production stack on one Linux server (see deploy/README.md).
+#   cd deploy && cp .env.production.example .env.production   # fill in the values
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+name: content-workspace
+
+x-app: &app
+  build: ..
+  image: content-workspace:latest
+  env_file: .env.production
+  restart: unless-stopped
+  volumes:
+    - storage:/data/storage
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  # HTTPS for the app and n8n with automatic Let's Encrypt certificates; TLS 1.2+ only (NFR-4).
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      N8N_DOMAIN: ${N8N_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  app:
+    <<: *app
+
+  # Scheduled jobs (FR-12, FR-34, FR-35, FR-36, NFR-19): emails every minute, reminders hourly
+  # on working days, the monthly job every night.
+  jobs:
+    <<: *app
+    command: ["sh", "/app/deploy/scheduler.sh"]
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      retries: 10
+
+  # Daily database backup at 03:00 Türkiye time, kept for 30 days (NFR-15).
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      TZ: Europe/Istanbul
+      BACKUP_KEEP_DAYS: "30"
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    command: ["sh", "/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  n8n:
+    image: n8nio/n8n:2.49.8
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: Europe/Istanbul
+      N8N_HOST: ${N8N_DOMAIN}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_SECURE_COOKIE: "true"
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+volumes:
+  storage:
+  db-data:
+  n8n-data:
+  caddy-data:
+  caddy-config:

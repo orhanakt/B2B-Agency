@@ -1,0 +1,368 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens ("editorial desk"):
+ * cool paper and white sheets, ink text, one blue-pencil accent for actions, focus and
+ * the current place. Serif is reserved for written words (titles, drafts), the grotesk
+ * for the tool around them. Lines separate things; there are no drop shadows.
+ */
+:root {
+  --paper: #f4f5f3;
+  --surface: #ffffff;
+  --sunken: #eef0ed;
+  --ink: #1c2024;
+  --ink-2: #545c67;
+  --ink-3: #656c76; /* 4.5:1 or more on every surface (WCAG 2.1 AA, NFR-12) */
+  --line: #e2e5e1;
+  --line-strong: #cdd2cc;
+  --accent: #2c46c9;
+  --accent-hover: #2238a8;
+  --accent-soft: #edf0fc;
+  --danger: #b42318;
+  --danger-soft: #fdeceb;
+  --success: #1d6b43;
+  --success-soft: #e3f3ea;
+  --warn: #8a5a00;
+  --warn-soft: #fdf3dd;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-serif: var(--font-text), ui-serif, Georgia, serif;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+a,
+button,
+label,
+select,
+summary {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #d7defa;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  /* --- Buttons ------------------------------------------------------------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-sm {
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
+    border-radius: 0.4375rem;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:not(:disabled):hover {
+    background: var(--accent-hover);
+  }
+  .btn-secondary {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+  .btn-secondary:not(:disabled):hover {
+    background: var(--sunken);
+  }
+  .btn-ghost {
+    color: var(--ink-2);
+  }
+  .btn-ghost:not(:disabled):hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+  .btn-success {
+    background: var(--success);
+    color: #fff;
+  }
+  .btn-success:not(:disabled):hover {
+    background: #165536;
+  }
+  .btn-danger {
+    background: var(--surface);
+    border-color: #f1c4bf;
+    color: var(--danger);
+  }
+  .btn-danger:not(:disabled):hover {
+    background: var(--danger-soft);
+  }
+
+  /* --- Form controls ------------------------------------------------------- */
+  .input {
+    min-height: 2.5rem;
+    width: 100%;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--ink);
+    transition: border-color 150ms;
+  }
+  .input:hover:not(:disabled) {
+    border-color: #b3b9b2;
+  }
+  .input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    border-color: var(--accent);
+  }
+  .input[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  .input:disabled {
+    background: var(--sunken);
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  textarea.input {
+    line-height: 1.55;
+    resize: vertical;
+  }
+  select.input {
+    padding-right: 2rem;
+  }
+  input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  input[type="file"].input {
+    padding: 0.375rem;
+    cursor: pointer;
+  }
+  input[type="file"].input::file-selector-button {
+    margin-right: 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.375rem;
+    background: var(--paper);
+    padding: 0.25rem 0.75rem;
+    font: inherit;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  /* --- Surfaces ------------------------------------------------------------ */
+  .panel {
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--surface);
+  }
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--line);
+    padding: 0.875rem 1.25rem;
+  }
+  .panel-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  /* --- Tables -------------------------------------------------------------- */
+  .data-table {
+    width: 100%;
+    font-size: 0.875rem;
+    border-collapse: collapse;
+  }
+  .data-table th {
+    padding: 0.625rem 1.25rem;
+    text-align: left;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--ink-2);
+    background: #fafbfa;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .data-table td {
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .data-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .data-table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- Links --------------------------------------------------------------- */
+  .link {
+    color: var(--accent);
+    text-underline-offset: 3px;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+
+  /* --- Badges and status colours (SRS 6.1: one colour per status) ---------- */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .st-planned {
+    background: #eceeeb;
+    color: #4a525c;
+  }
+  .st-drafting {
+    background: #e7ecfd;
+    color: #2438a6;
+  }
+  .st-review {
+    background: #fcf0d6;
+    color: #7f5300;
+  }
+  .st-revision {
+    background: #fce7dc;
+    color: #973a10;
+  }
+  .st-decision {
+    background: #f0e8fb;
+    color: #5e33a3;
+  }
+  .st-approved {
+    background: #e1f2e8;
+    color: #1d6b43;
+  }
+  .st-delivered {
+    background: #1d6b43;
+    color: #fff;
+  }
+  .st-cancelled {
+    background: transparent;
+    color: var(--ink-3);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    text-decoration: line-through;
+  }
+  .overdue-ring {
+    box-shadow: inset 0 0 0 1.5px var(--danger);
+  }
+}
+
+/* Content text (FR-21): the same look in the editor and on read-only pages. */
+.content-body {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.content-body > * + * {
+  margin-top: 0.8em;
+}
+.content-body h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.4em;
+}
+.content-body h3 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1.2em;
+}
+.content-body > :first-child {
+  margin-top: 0;
+}
+.content-body ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.content-body ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.content-body li > p {
+  margin: 0;
+}
+.content-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.content-body p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--ink-3);
+  pointer-events: none;
+}

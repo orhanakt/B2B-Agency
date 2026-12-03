@@ -1,0 +1,233 @@
+{
+  "name": "Content Workspace – AI draft (SRS 6.3)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "draft",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "6a1f0e1e-0001-4c3a-9f00-000000000001",
+      "name": "Draft request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "content-workspace-draft"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "secret-check",
+              "leftValue": "={{ !!$env.N8N_WEBHOOK_SECRET && $json.headers['x-webhook-secret'] === $env.N8N_WEBHOOK_SECRET }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6a1f0e1e-0002-4c3a-9f00-000000000002",
+      "name": "Secret matches",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the prompt from the app's DraftJob (src/lib/ai/n8n-client.ts). Brief fields arrive\n// already filtered: confidential fields never leave the app (FR-10).\nconst job = $input.first().json.body;\nconst brief = job.brief || {};\nconst labels = {\n  businessDescription: 'Business',\n  targetAudience: 'Target audience',\n  toneOfVoice: 'Tone of voice',\n  topicsToCover: 'Topics to cover',\n  topicsToAvoid: 'Topics to avoid',\n};\nconst briefText = Object.entries(labels)\n  .filter(([key]) => brief[key])\n  .map(([key, label]) => `${label}: ${brief[key]}`)\n  .join('\\n');\n\nconst values = {\n  contentType: job.contentType === 'BLOG_ARTICLE' ? 'blog article' : 'LinkedIn post',\n  language: job.language === 'EN' ? 'English' : 'Turkish',\n  minWords: job.targetLength.min,\n  maxWords: job.targetLength.max,\n  brief: briefText,\n  topic: job.topic,\n  instructions: job.instructions || '',\n};\nconst prompt = String(job.promptTemplate).replace(/\\{\\{(\\w+)\\}\\}/g, (match, key) => (key in values ? String(values[key]) : match));\n\nconst system = [\n  'You are a careful B2B copywriter. An editor will review and edit your draft before the client sees it.',\n  'Return only the draft text as simple HTML. Allowed tags: <h2>, <h3>, <p>, <strong>, <em>, <ul>, <ol>, <li>, <a href>.',\n  'Do not use Markdown, code fences, <html>, <body> or inline styles. Do not invent statistics, customer names or quotes.',\n  'Do not add contact details or placeholders for them: no email addresses, phone numbers, web addresses or street addresses.',\n  'End with a call to action that does not need contact details (for example, inviting readers to get in touch or comment). The editor adds real contact details if needed.',\n].join('\\n');\n\nreturn [{ json: { requestId: job.requestId, callbackUrl: job.callbackUrl, model: job.model, system, prompt } }];\n"
+      },
+      "id": "6a1f0e1e-0003-4c3a-9f00-000000000003",
+      "name": "Build prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: [ { role: 'system', content: $json.system }, { role: 'user', content: $json.prompt } ], max_completion_tokens: 6000, ...($json.model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}) }) }}",
+        "options": {
+          "timeout": 80000
+        }
+      },
+      "id": "6a1f0e1e-0004-4c3a-9f00-000000000004",
+      "name": "Groq chat completion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Maps the Groq answer (OpenAI-compatible format) to the app's DraftCallback (status \"succeeded\").\nconst res = $input.first().json;\nconst job = $('Build prompt').first().json;\n\nconst text = String(res.choices?.[0]?.message?.content ?? '')\n  .replace(/^```(?:html)?\\s*/i, '')\n  .replace(/\\s*```$/, '')\n  .trim();\n\nif (!text) {\n  return [{ json: { callbackUrl: job.callbackUrl, payload: { requestId: job.requestId, status: 'failed', errorCode: 'EMPTY_RESPONSE' } } }];\n}\n\n// Estimated cost for FR-20. On Groq's free tier nothing is charged, so the cost is 0.\n// If the agency moves to the paid (Developer) tier, set FREE_TIER to false; the prices are\n// Groq's on-demand prices in USD per 1 million tokens [input, output].\nconst FREE_TIER = true;\nconst PRICES = {\n  'openai/gpt-oss-120b': [0.33, 0.71],\n  'openai/gpt-oss-20b': [0.17, 0.36],\n};\nconst promptTokens = res.usage?.prompt_tokens ?? 0;\nconst completionTokens = res.usage?.completion_tokens ?? 0;\nconst model = String(res.model ?? job.model);\nconst usage = { promptTokens, completionTokens };\nif (FREE_TIER) {\n  usage.costUsd = 0;\n} else if (PRICES[model]) {\n  const [input, output] = PRICES[model];\n  usage.costUsd = Math.round(((promptTokens * input + completionTokens * output) / 1e6) * 10000) / 10000;\n}\n\nreturn [{ json: { callbackUrl: job.callbackUrl, payload: { requestId: job.requestId, status: 'succeeded', text, model, usage } } }];\n"
+      },
+      "id": "6a1f0e1e-0005-4c3a-9f00-000000000005",
+      "name": "Success result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Groq returned an error (for example 429 when the free-tier limit is reached) or did not\n// answer in time: tell the app so the editor sees Retry (FR-19).\nconst job = $('Build prompt').first().json;\nconst err = $input.first().json.error ?? {};\nconst status = err.httpCode ?? err.status ?? err.cause?.status;\nconst errorCode = status ? `GROQ_${status}` : 'GROQ_ERROR';\nreturn [{ json: { callbackUrl: job.callbackUrl, payload: { requestId: job.requestId, status: 'failed', errorCode } } }];\n"
+      },
+      "id": "6a1f0e1e-0006-4c3a-9f00-000000000006",
+      "name": "Failure result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callbackUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "6a1f0e1e-0007-4c3a-9f00-000000000007",
+      "name": "Send result to app",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Draft request": {
+      "main": [
+        [
+          {
+            "node": "Secret matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Secret matches": {
+      "main": [
+        [
+          {
+            "node": "Build prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Build prompt": {
+      "main": [
+        [
+          {
+            "node": "Groq chat completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success result": {
+      "main": [
+        [
+          {
+            "node": "Send result to app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure result": {
+      "main": [
+        [
+          {
+            "node": "Send result to app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq chat completion": {
+      "main": [
+        [
+          {
+            "node": "Success result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 85
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

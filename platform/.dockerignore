@@ -1,0 +1,12 @@
+node_modules
+.next
+storage
+storage-test
+test-results
+playwright-report
+docs/test-reports/*.docx
+.env
+.env.*
+!.env.example
+deploy/backups
+tsconfig.tsbuildinfo
